@@ -71,6 +71,107 @@
       <div class="outer">
         <section id="main">
   
+    <article id="post-geek-challenge-week1-web-writeup" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
+  <div class="article-meta">
+    <a href="/2026/12/23/geek-challenge-week1-web-writeup/" class="article-date">
+  <time class="dt-published" datetime="2026-12-23T08:00:00.000Z" itemprop="datePublished">2026-12-23</time>
+</a>
+    
+  <div class="article-category">
+    <a class="article-category-link" href="/categories/CTF/">CTF</a>
+  </div>
+
+  </div>
+  <div class="article-inner">
+    
+    
+      <header class="article-header">
+        
+  
+    <h1 itemprop="name">
+      <a class="p-name article-title" href="/2026/12/23/geek-challenge-week1-web-writeup/">极客大挑战 Week1 Web 题目复现</a>
+    </h1>
+  
+
+      </header>
+    
+    <div class="e-content article-entry" itemprop="articleBody">
+      
+        <h4 id="Week1"><a href="#Week1" class="headerlink" title="Week1"></a>Week1</h4><ol>
+<li>保卫玉米<ol>
+<li>GET方法传入指定参数</li>
+<li>POST方法传入指定参数</li>
+<li>UA修改为指定参数</li>
+<li>水泡伤害很低，有次数限制，bp抓包修改伤害数值即可</li>
+</ol>
+</li>
+<li>ezphp<ol>
+<li>不能直接传入目标数字，最后又要检验值是否为这个数字，且中间函数校验与“0”相关，使用八进制表示目标数字即可。同时应避免strpos函数校验，八进制数据前可以添加“+”</li>
+<li>写入的文件内容的前面会加上“exit”函数，用php:&#x2F;&#x2F;filter伪协议可以使其当作base64编码而防止此函数执行，传入base64编码后的一句话木马即可。注意base64按每4个字符为一组进行解析</li>
+</ol>
+</li>
+<li>术之尽头<ol>
+<li>本题没有明显的入口点，先做信息收集，对敏感的文件进行扫描——最后扫描出来存在且有用的：“robots.txt”</li>
+<li>访问robots.txt，页面提供的下一个地址无法访问，查看源代码发现新的入口，是一个js文件</li>
+<li>js文件内容是一串代码，放入控制台中执行即可获得源码：<img src="/images/f69024bf939e58a8b34354e64828559e.png"></li>
+<li>源码会将传入字符的<strong>第25位之后</strong>的内容进行base64解码，又“data:&#x2F;&#x2F;text&#x2F;plain;base64,”刚刚好25个字符，因此可用data伪协议传入经过base64编码后的要求的一句话木马<ul>
+<li>但是这里使用data伪协议会被拦截，无法连接，查找资料后发现<strong>还可以使用“<a target="_blank" rel="noopener" href="http://httpbin.io/base64/%E2%80%9D">http://httpbin.io/base64/”</a></strong>，这个达到的效果与data伪协议相同 <img src="/images/b2e9a90046d2910730a3d43f756fe6b3.png"></li>
+</ul>
+</li>
+<li>RCE后，传入参数查找到flag的所在位置，但无法读取。使用“2&gt;&amp;1”后发现是权限不足，接下来要进行提权操作</li>
+<li>使用“ps aux”查看当前进程，发现有一个root进程非常特殊（“sleep 5”）<img src="/images/c492d242415780f283d253b65fb3a9e4.png"></li>
+<li>查看root进程，发现<strong>每5s执行将“&#x2F;primary”（权限值777，低权限也可写入文件）中的内容复制到“&#x2F;marstream”（权限值755，低权限也可读可执行）当中</strong>。且使用cp -P的形式，表示<strong>只复制软链接本身，不会把软链接指向的内容复制</strong> <img src="/images/1e5baf2cc4e0dc17cc07f8ad7278cb8b.png"></li>
+<li>利用root进程复制脚本读取文件，<strong>创建一个符号链接指向“&#x2F;tmp&#x2F;flag”，一个名字叫“-L”的普通文件（-L在命令中表示跟随符号链接，且在执行命令时，在-P后面，默认后面的-L生效），于是root会将“&#x2F;tmp&#x2F;flag”中的内容复制成marstream中的一个普通文件</strong>，再读取这个普通文件即可（“touch .&#x2F;-L”当作普通文件处理）<ul>
+<li>-P：不跟随符号链接，复制后的文件仍然指向原文件，权限不足访问原文件时将失败</li>
+<li>-L：跟随符号链接，复制后的文件<strong>是含有原文件内容的普通文件</strong>，任何用户可读 <img src="/images/95e52c8e7dc80ff4576319baf6970dee.png"></li>
+</ul>
+</li>
+</ol>
+<ul>
+<li>核心问题<ol>
+<li>无明显的入口点，需要扫描目录寻找</li>
+<li>data伪协议被拦截，换用“<a target="_blank" rel="noopener" href="http://httpbin.io/base64/%E2%80%9D%E6%9B%BF%E4%BB%A3">http://httpbin.io/base64/”替代</a></li>
+<li>无权限读取flag——利用root进程复制读取</li>
+</ol>
+</li>
+<li>总结：本题从robots.txt作为起点，利用js文件的代码找到了进行文件包含的页面，使用<a target="_blank" rel="noopener" href="http://httpbin.io/base64/%E8%BF%9B%E8%A1%8C%E5%8C%85%E5%90%AB%E8%80%8CRCE%E5%BE%97%E5%88%B0%E4%BD%8E%E6%9D%83%E9%99%90%E3%80%82%E6%97%A0%E6%9D%83%E8%AF%BBflag%EF%BC%8C%E6%9F%A5%E7%9C%8B%E5%BD%93%E5%89%8D%E8%BF%9B%E7%A8%8B%E5%8F%91%E7%8E%B0%E5%BC%82%E5%B8%B8root%E8%BF%9B%E7%A8%8B%EF%BC%8C%E8%AF%BB%E5%8F%96root%E8%BF%9B%E7%A8%8B%EF%BC%8C%E5%88%A9%E7%94%A8%E2%80%9Ccp">http://httpbin.io/base64/进行包含而RCE得到低权限。无权读flag，查看当前进程发现异常root进程，读取root进程，利用“cp</a> -P”，借助文件名“-L”被理解为跟随符号链接，进而将flag复制成低权限用户可读的文件</li>
+</ul>
+</li>
+<li>ez_pop<ul>
+<li>POP链：A析构方法-&gt;B__toString-&gt;C__invoke-&gt;D__call-&gt;E__get-&gt;F__set-&gt;system()<img src="/images/13cc8288689d6b743933aef0a5db1bc0.png"></li>
+<li>类B中的__wakeup会将属性的值赋值为空，应该用声明属性值和真实属性值数量不一致而绕过。想要A先析构，那么其他类不能套再A中，可以用字符串逃逸增多将其他类对象吐出单独执行</li>
+<li>解法：本题字符会增多，类A含有两个属性，将user属性中添加适量admin，sign属性中注入类B对象（其中继续套用其他类对象）。利用字符串增多逃逸，将属性sign全部吐出，当作一个新的序列化字符串，达到从类B开始还原的效果<ul>
+<li>s:4:”user”;s:xxxx:”admin个数”;（最终算出需要202个admin）</li>
+<li>s:4:”sign”;O:1:”B”:2:{s:6:”action”;O:1:”C”:2:{s:6:”target”;O:1:”D”:2:{s:4:”next”;O:1:”E”:2:{s:4:”sink”;O:1:”F”:1:{s:1:”a”;N;}s:3:”cmd”;s:9:”cat &#x2F;flag”;}s:8:”property”;s:1:”a”;}s:6:”method”;s:1:”a”;}}</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>丹特丽安の書架<ol>
+<li>“1’”查询失败，“1’#”查询成功，则为字符型单引号闭合</li>
+<li>测试查询发现过滤空格，可使用“&#x2F;**&#x2F;”代替空格；并且拦截“information_schema”，可以使用相关的注释来绕过：“&#x2F;*!50000information_schema*&#x2F;”</li>
+<li>本题为布尔盲注，通过ascii码比较出数据库、数据表、列和最终flag（可以手动对比，也可以使用脚本生成）<img src="/images/109fb7841b5e0988565c99b980c71b8f.png"></li>
+</ol>
+</li>
+</ol>
+
+      
+    </div>
+    <footer class="article-footer">
+      <a data-url="http://example.com/2026/12/23/geek-challenge-week1-web-writeup/" data-id="cuidn1_JdPqAfyB3ogxGA2s2J" data-title="极客大挑战 Week1 Web 题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      
+      
+      
+  <ul class="article-tag-list" itemprop="keywords"><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/CTF/" rel="tag">CTF</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/Web/" rel="tag">Web</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/Writeup/" rel="tag">Writeup</a></li></ul>
+
+    </footer>
+  </div>
+  
+</article>
+
+
+
+  
     <article id="post-hello-world" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
   <div class="article-meta">
     <a href="/2026/12/13/hello-world/" class="article-date">
@@ -110,7 +211,7 @@
       
     </div>
     <footer class="article-footer">
-      <a data-url="http://example.com/2026/12/13/hello-world/" data-id="cuidZ3FpfYichp3cqfsFIj5up" data-title="Hello World" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      <a data-url="http://example.com/2026/12/13/hello-world/" data-id="cuidZeWNtpeBvQFBcArbb_f1-" data-title="Hello World" class="article-share-link"><span class="fa fa-share">Share</span></a>
       
       
       
@@ -129,12 +230,33 @@
           <aside id="sidebar">
   
     
+  <div class="widget-wrap">
+    <h3 class="widget-title">Categories</h3>
+    <div class="widget">
+      <ul class="category-list"><li class="category-list-item"><a class="category-list-link" href="/categories/CTF/">CTF</a></li></ul>
+    </div>
+  </div>
+
 
   
     
+  <div class="widget-wrap">
+    <h3 class="widget-title">Tags</h3>
+    <div class="widget">
+      <ul class="tag-list" itemprop="keywords"><li class="tag-list-item"><a class="tag-list-link" href="/tags/CTF/" rel="tag">CTF</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Web/" rel="tag">Web</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Writeup/" rel="tag">Writeup</a></li></ul>
+    </div>
+  </div>
+
 
   
     
+  <div class="widget-wrap">
+    <h3 class="widget-title">Tag Cloud</h3>
+    <div class="widget tagcloud">
+      <a href="/tags/CTF/" style="font-size: 10px;">CTF</a> <a href="/tags/Web/" style="font-size: 10px;">Web</a> <a href="/tags/Writeup/" style="font-size: 10px;">Writeup</a>
+    </div>
+  </div>
+
   
     
   <div class="widget-wrap">
@@ -151,6 +273,10 @@
     <h3 class="widget-title">Recent Posts</h3>
     <div class="widget">
       <ul>
+        
+          <li>
+            <a href="/2026/12/23/geek-challenge-week1-web-writeup/">极客大挑战 Week1 Web 题目复现</a>
+          </li>
         
           <li>
             <a href="/2026/12/13/hello-world/">Hello World</a>
