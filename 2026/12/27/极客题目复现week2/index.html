@@ -4,17 +4,24 @@
   <meta charset="utf-8">
   
   
-  <title>Hexo</title>
+  <title>极客Web题目复现 | Hexo</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-  <meta property="og:type" content="article">
-<meta property="og:title" content="Hexo">
+  <meta name="description" content="Week2 ez_upload 首先尝试上传PHP文件或其他能以php解析的额外扩展名文件，被WAF拦截；修改扩展名也不可，WAF还会对内容校验，内容不可携带“&lt;”；正常图片也可能因文件过大而被拦截 由于WAF会检验文件内容里是否含“&lt;”，故正常上传一句话木马的方法不可用。文件过大上传失败，二次渲染也不可；没有明显的上传之后删除的操作，条件竞争不予考虑 文件上传一般和包含相关，本题无包">
+<meta property="og:type" content="article">
+<meta property="og:title" content="极客Web题目复现">
 <meta property="og:url" content="http://example.com/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/index.html">
 <meta property="og:site_name" content="Hexo">
+<meta property="og:description" content="Week2 ez_upload 首先尝试上传PHP文件或其他能以php解析的额外扩展名文件，被WAF拦截；修改扩展名也不可，WAF还会对内容校验，内容不可携带“&lt;”；正常图片也可能因文件过大而被拦截 由于WAF会检验文件内容里是否含“&lt;”，故正常上传一句话木马的方法不可用。文件过大上传失败，二次渲染也不可；没有明显的上传之后删除的操作，条件竞争不予考虑 文件上传一般和包含相关，本题无包">
 <meta property="og:locale" content="en_US">
-<meta property="article:published_time" content="2026-12-27T10:50:55.214Z">
-<meta property="article:modified_time" content="2026-12-27T10:50:55.214Z">
+<meta property="og:image" content="http://example.com/images/c69541be1b0c000140812584920c0821.png">
+<meta property="article:published_time" content="2026-12-27T11:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-27T12:54:42.620Z">
 <meta property="article:author" content="John Doe">
+<meta property="article:tag" content="CTF">
+<meta property="article:tag" content="Web">
+<meta property="article:tag" content="Writeup">
 <meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="http://example.com/images/c69541be1b0c000140812584920c0821.png">
   
     <link rel="alternate" href="/atom.xml" title="Hexo" type="application/atom+xml">
   
@@ -74,23 +81,61 @@
         <section id="main"><article id="post-极客题目复现week2" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
   <div class="article-meta">
     <a href="/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/" class="article-date">
-  <time class="dt-published" datetime="2026-12-27T10:50:55.214Z" itemprop="datePublished">2026-12-27</time>
+  <time class="dt-published" datetime="2026-12-27T11:00:00.000Z" itemprop="datePublished">2026-12-27</time>
 </a>
     
+  <div class="article-category">
+    <a class="article-category-link" href="/categories/CTF/">CTF</a>
+  </div>
+
   </div>
   <div class="article-inner">
     
     
+      <header class="article-header">
+        
+  
+    <h1 class="p-name article-title" itemprop="headline name">
+      极客Web题目复现
+    </h1>
+  
+
+      </header>
+    
     <div class="e-content article-entry" itemprop="articleBody">
       
-        
+        <h4 id="Week2"><a href="#Week2" class="headerlink" title="Week2"></a>Week2</h4><ol>
+<li>ez_upload<ul>
+<li>首先尝试上传PHP文件或其他能以php解析的额外扩展名文件，被WAF拦截；修改扩展名也不可，WAF还会对内容校验，内容不可携带“&lt;”；正常图片也可能因文件过大而被拦截</li>
+<li>由于WAF会检验文件内容里是否含“&lt;”，故正常上传一句话木马的方法不可用。文件过大上传失败，二次渲染也不可；没有明显的上传之后删除的操作，条件竞争不予考虑</li>
+<li>文件上传一般和包含相关，本题无包含点，但可以修改相关配置</li>
+<li>本关<strong>不过滤.htaccess</strong>后缀，可以考虑<strong>上传.htaccess文件被Apache解析而修改相关配置</strong></li>
+<li>可以采用无后缀解析和自动包含<ol>
+<li>配置.htaccess文件，<strong>配置auto_prepend_file的值为”&#x2F;flag“</strong>，这样在执行目标脚本之前先自动解析并执行执行flag.php文件<img src="/images/c69541be1b0c000140812584920c0821.png"><ul>
+<li>由于WAF要拦截php_value、auto_prepend_file等，可以用连接符”\“来连接，这样可以正常解析且不被WAF拦截</li>
+</ul>
+</li>
+<li>上传一个不含PHP代码的文件，利用AddType配置将这个文件扩展名按PHP解析。上传后访问它即可自动优先解析指定的flag文件，即可获得flag</li>
+</ol>
+</li>
+<li>*本题发现一个现象<ul>
+<li>在页面上传不含PHP代码的php后缀名文件时，WAF会拦截</li>
+<li>在<strong>wsl里面上传不含PHP代码的php后缀名文件时，能成功上传，且能正常访问获得flag</strong>。因此在wsl中操作时，.htaccess文件里面可以不使用AddType配置</li>
+</ul>
+</li>
+</ul>
+</li>
+</ol>
+
       
     </div>
     <footer class="article-footer">
-      <a data-url="http://example.com/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/" data-id="cuid1M6N5mUzElT4YZ2C7-3rK" data-title="" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      <a data-url="http://example.com/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/" data-id="cuidKNHAPrs-sZQXitanOfdEL" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
       
       
       
+  <ul class="article-tag-list" itemprop="keywords"><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/CTF/" rel="tag">CTF</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/Web/" rel="tag">Web</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/Writeup/" rel="tag">Writeup</a></li></ul>
+
     </footer>
   </div>
   
@@ -159,7 +204,7 @@
       <ul>
         
           <li>
-            <a href="/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/">(no title)</a>
+            <a href="/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/">极客Web题目复现</a>
           </li>
         
           <li>
