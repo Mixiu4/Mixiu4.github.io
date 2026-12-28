@@ -118,12 +118,95 @@
 </li>
 </ul>
 </li>
+<li>ez_phar<ul>
+<li>本关检验文件内容是否符合GIF格式，符合的才能上传成功。尝试在正常GIF文件末尾追加一句话木马来进行上传，发现显示“不是合法图片，<strong>已删除</strong>”，说明<strong>上传成功后短时间内将上传文件删除</strong>，可以考虑条件竞争<ul>
+<li>实际问题：文件上传后会<strong>随机时间戳命名，且不返回重命名后的文件名</strong>，因此在文件存在的短时间内，几乎不可能成功访问到文件，成功率极低</li>
+</ul>
+</li>
+<li>根据题目名称，有可能跟phar文件有关，因此想到：“<strong>文件上传-&gt;文件包含-&gt;反序列化</strong>”，所以本题应该有别的切入点<ol>
+<li>先进行信息收集——可能有用的：shell.php但是403状态。文件均不是入口<ul>
+<li>询问AI后发现：本题<strong>对真正入口点的文件也进行了WAF</strong>，所以正常扫是扫不出来的，但可追加参数来扫描<img src="/images/1f881c1de70d8a6acb80e1c82d8daa0a.png"></li>
+<li>最后扫出来为<a href="http://www.zip，解压后得到：">www.zip，解压后得到：</a><ul>
+<li>class.php<img src="/images/d20a4bef006387b17dbea82493eb21cb.png"></li>
+<li>index.php<img src="/images/c567976a6028c718e0e6fb317aca77fe.png"></li>
+<li>upload.php<img src="/images/46cf0de64e2945e13119157856483127.png"></li>
+</ul>
+</li>
+</ul>
+</li>
+<li>源码分析<ol>
+<li>index.php：隐藏的GET传参入口——file参数</li>
+<li>upload.php：检查文件前3字节是否为“GIF”；若<strong>文件宽高大于8000则0.5s后删除</strong></li>
+<li>class.php：其中定义了两个类（与反序列化有关）</li>
+</ol>
+<ul>
+<li>整个攻击链的触发需要反序列化，然而源码中并无unserialize，因此要使用phar文件触发</li>
+</ul>
+</li>
+<li>完整攻击链<ol>
+<li>上传phar文件并解析，反序列化触发Cache的析构方法</li>
+<li>调用FileDriver的save方法</li>
+<li>save方法<strong>传入上传路径及文件名，内容传一句话木马</strong></li>
+<li>访问文件查询flag</li>
+</ol>
+</li>
+<li>phar文件的构造——本题<strong>上传时校验文件前三个字节，因此不能用标准phar</strong>，换用phar文件的TAR格式<ul>
+<li>TAR的第一个条目：使得文件开头满足前三个字节为”GIF“，且getimagesize可以读出宽高</li>
+<li>TAR的第二个条目：反序列化的元数据（内容对应class.php里面的类）</li>
+<li>文件生成代码：<img src="/images/258d08c8e8d365e2b245c826c6c1167b.png"></li>
+</ul>
+</li>
+<li>最后用一句话木马查询flag即可</li>
+</ol>
+</li>
+</ul>
+</li>
+<li>大蒜哥<ul>
+<li>前端源代码隐藏了份js代码，它的核心逻辑是，登录成功后<strong>服务端返回一个token，浏览器将其存到localStorage的garlic_vault_token之中</strong>，之后每次请求“&#x2F;api&#x2F;vault”、“&#x2F;api&#x2F;admin”的时候，都会带上token（可在开发者工具的“应用程序-&gt;本地存储”或“网路”中查看对应的响应中看到token）<img src="/images/6949a751f666e0234f066db2830e7ff6.png"><ul>
+<li>token值的内容（base64编码呈现）可分成三个部分<ol>
+<li>Header中含：alg（<strong>签名算法，它的值为HS256</strong>）；typ（类型，值为JWT）</li>
+<li>Payload中含：username、uid、iat（签发时间）、exp（过期时间）、iss（签发者）</li>
+<li>Signature：服务器收到token后会重新计算签名，只有签名匹配才相信token里面的内容<img src="/images/bc6d7654b29afe74d08697349e4849f2.png"></li>
+</ol>
+</li>
+<li>HS256签名算法——”HMAC+SHA-256“<ul>
+<li>HMAC——类似带密钥的哈希：在计算指纹的时候需要密钥，否则造不出对应正确的指纹<ul>
+<li>计算方式：”signature &#x3D; HMAC-SHA256(secret, headerBase64 + “.” + payloadBase64)“，最后转成base64的URL编码</li>
+<li>当服务器端收到token后，<strong>会用同一个secret再算一次签名，若算出来跟signature的值一样，则认为token没有被篡改</strong></li>
+</ul>
+</li>
+<li>secret是服务端保存的密钥，若知晓密钥，则可<strong>重新构造payload，自己计算一个合法签名，让服务端相信任意此用户</strong></li>
+</ul>
+</li>
+</ul>
+</li>
+<li>本题为<strong>弱密钥</strong>，因此可以通过简单的爆破来得到密钥，再通过密钥重新计算签名来绕过<ul>
+<li>利用AI生成的脚本（安装了hashcat可以使用hashcat）密钥爆破——结果：123123</li>
+<li>生成伪造token，伪造身份是js文件里面给出的“username“-&gt;”GARLIC“；”uid“-&gt;1<img src="/images/4278405a2a6bb4fad9acc170bddcfece.png"></li>
+</ul>
+</li>
+<li>构造好token后，使用该token达到越权<img src="/images/84fcb10be87a785445f1228f0e9ef9d7.png"></li>
+<li>前端js文件中还存在：<img src="/images/277eb32e55ed6f77abd12e0e3dc835cb.png"><ul>
+<li>因此当mode===“owner”时，loadOwnerPanel会用当前token去调用上图中“const response……”来得到管理员脚本</li>
+<li>使用伪造的token请求管理员脚本：<img src="/images/44901644043c65e920a34cb5e5e9f265.png"><img src="/images/67d4a9b0b4f725fd0a88354c2d52cafe.png"><img src="/images/6f59802ca9e56b761b084d62142ab407.png"></li>
+<li>返回的代码中，暴露了<strong>GTA6接口地址：“&#x2F;api&#x2F;admin&#x2F;gta6&#x2F;launch”；权限字段：“gta6_play”；正常请求的body结构</strong></li>
+</ul>
+</li>
+<li>正常的请求接口地址会返回“GTA6处于锁定状态”，返回403。添加权限字段为true时，会返回本权限由该服务器签发的字段。因此服务器会检查这个字段是否由它签发，无法直接伪造，可采用<strong>原型链污染</strong><ul>
+<li>JavaScript的每个普通对象都有一个原型对象，其中<strong>Object.prototype</strong>是所有普通对象的原型。若把一个属性写在这个原型上，<strong>则返回true</strong></li>
+<li>服务器端对“settings”的合并时，使用了深合并的方式，且<strong>未防住__proto__</strong>，则在遍历settings的键的时候，<strong>会把__proto__中的内容丢入Object.prototype</strong>中，并写到全局的原型上。之后进行权限检查时，即使settings这个对象无gta6_play，但读取gta6_play的时候，<strong>仍然沿着原型链得到true</strong>而绕过权限</li>
+<li>构造payload：<img src="/images/d3859c3e773b08c507006784d7b8c0a7.png"></li>
+<li>最终上传以下命令即可获得flag（__proto__是设置对象原型的语法，不会作为普通JSON字段被序列化，<strong>要用原样JSON字符串</strong>）（在执行这步时，因为中途换过容器，导致没有有效的owner token，需要替换当前实例）<img src="/images/cc8f342a6a8a30088c0951de1df832ba.png"></li>
+</ul>
+</li>
+</ul>
+</li>
 </ol>
 
       
     </div>
     <footer class="article-footer">
-      <a data-url="http://example.com/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/" data-id="cuid3WgXNFulGXkBRBP7JYdpv" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      <a data-url="http://example.com/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/" data-id="cuidLN_f49-IquM3LaQ-cRVBg" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
       
       
       
@@ -224,7 +307,7 @@
       
     </div>
     <footer class="article-footer">
-      <a data-url="http://example.com/2026/12/23/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week1/" data-id="cuidI-Gv1LFLF3_8DMNYZW3yB" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      <a data-url="http://example.com/2026/12/23/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week1/" data-id="cuidvTcnvVIQgzyzK5gZfMxgN" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
       
       
       
@@ -277,7 +360,7 @@
       
     </div>
     <footer class="article-footer">
-      <a data-url="http://example.com/2026/12/13/hello-world/" data-id="cuid2a-6urAql03ZvRIv_8K8u" data-title="Hello World" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      <a data-url="http://example.com/2026/12/13/hello-world/" data-id="cuidGjuormH1t4EQheYEPx74w" data-title="Hello World" class="article-share-link"><span class="fa fa-share">Share</span></a>
       
       
       
