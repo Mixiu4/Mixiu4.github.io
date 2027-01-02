@@ -201,12 +201,50 @@
 </li>
 </ul>
 </li>
+<li>三真借宝法<ul>
+<li>本题含有XSS漏洞，正文输入的内容中会执行里面的HTML或者JS，直接写“&lt;script&gt;alert(1)&lt;&#x2F;script&gt;”会被拦截</li>
+<li>查看view&#x2F;1时，正文和源代码中的注释暗示可能要使用cookie。bp拦截view&#x2F;1的请求后，查看响应报文中的响应头<img src="/images/c4823dcfeafc4f918d5fc5f11494ddcd.png"><ul>
+<li>script-src ‘self’；connect-src ‘self’说明<strong>内联脚本、外部域名的&lt;script src….会被拦截，仅同源脚本可执行</strong>，读取cookie后也只能向<strong>同源地址</strong>发送请求</li>
+<li>源代码中含有js文件，读取后发现运行逻辑是：封贴表单提交到submit-&gt;向&#x2F;report提交target-&gt;得到新帖view&#x2F;N，并显示在列表中。因此，攻击流程应该是<strong>提交帖子-&gt;得到新帖view&#x2F;N-&gt;提交&#x2F;report，让Bot打开新帖得到cookie</strong></li>
+</ul>
+</li>
+<li>由于有WAF防护和响应头的CSP限制而检查是否同源，绕过方式很严苛。多次尝试过后，本题内有一个<strong>同源接口</strong>，其中callback传参可通过GET方法传参而控制<img src="/images/85abcf3c5c450c5ae1954d7d15afeb3e.png"><ul>
+<li>因此，可以传入一段JS代码。JS代码需要满足：<ol>
+<li>能够读取Bot的cookie</li>
+<li>能够向同源接口&#x2F;submit发送POST请求</li>
+<li>能把ccokie作为新帖的content字段返回</li>
+</ol>
+</li>
+<li>因此生成的JS代码应该为：（其中&lt;script src….中的空格由正斜杠代替，WAF会认为标签结束而不拦截，且不影响解析）。URL编码后作为callback参数值上传即可<img src="/images/71ef4fe764be7dfeb449c4659417dd8d.png"></li>
+<li>使用GET提交后，会触发Bot，<strong>带着cookie创建新帖</strong>，在返回的新帖中得到flag</li>
+</ul>
+</li>
+<li>本题的整条利用链：查看旧帖源码-&gt;内容暗示同源脚本可执行-&gt;bp拦截发现CSP限制-&gt;发现同源&#x2F;jsonp-&gt;绕过WAF、CSP提交JS代码（写入存储型XSS）-&gt;Bot带着cookie打开帖子-&gt;jsonp将返回的JS执行-&gt;读取到cookie并把cookie写入新帖</li>
+</ul>
+</li>
+<li>丹特丽安の書架_revenge<ul>
+<li>字符型单引号闭合，注释符可用“#”——1’ and ‘1’&#x3D;’1’# 可用，说明没过滤and。页面只回显真假值，此题需要用盲注手法</li>
+<li>本题本身不单独过滤空格，但是and加上空格加上ascii的语句不可行，推测后台有正则匹配，将and和ascii中的空格用&#x2F;**&#x2F;替代即可——这样可用得到数据库名</li>
+<li>本题还过滤information_schema，并且采用&#x2F;*!50000information_schema*&#x2F;的格式、大小写、复写绕过也不可行</li>
+<li>使用AI进行本地测试发现，本题的过滤<strong>为参数级字符串过滤、用户无原数据表权限、表列名无法直接依赖</strong>，因此绕过方式需要<strong>放弃information_schema和列名，使用select和row()按列位置进行比较</strong><ul>
+<li>使用union select查询出security表有六列</li>
+<li>payload的格式：![](&#x2F;images&#x2F;13e8370926dea78da4dc46770e4dbea0 1.png)</li>
+</ul>
+<ol>
+<li>LIMIT 5,1：表示第六行，数字6是假设第一列为已知的数字6</li>
+<li>第二列<strong>用候选值进行二分</strong></li>
+<li>后面三列设置成HIGH上界，返回HIT表示候选值不小于第二列（之后将“&lt;”更换成“&lt;&#x3D;&gt;”判断前后是否相等，flag在第五行中）</li>
+</ol>
+</li>
+<li>对字符进行二分比对后得到flag（但是字母的大小写会有问题）</li>
+</ul>
+</li>
 </ol>
 
       
     </div>
     <footer class="article-footer">
-      <a data-url="http://example.com/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/" data-id="cuidLN_f49-IquM3LaQ-cRVBg" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      <a data-url="http://example.com/2026/12/27/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week2/" data-id="cuidIY-gXKALYOGz4yXF14VRQ" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
       
       
       
@@ -307,7 +345,7 @@
       
     </div>
     <footer class="article-footer">
-      <a data-url="http://example.com/2026/12/23/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week1/" data-id="cuidvTcnvVIQgzyzK5gZfMxgN" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      <a data-url="http://example.com/2026/12/23/%E6%9E%81%E5%AE%A2%E9%A2%98%E7%9B%AE%E5%A4%8D%E7%8E%B0week1/" data-id="cuidHj3tUu4vvIo7CNL9vulP5" data-title="极客Web题目复现" class="article-share-link"><span class="fa fa-share">Share</span></a>
       
       
       
@@ -360,7 +398,7 @@
       
     </div>
     <footer class="article-footer">
-      <a data-url="http://example.com/2026/12/13/hello-world/" data-id="cuidGjuormH1t4EQheYEPx74w" data-title="Hello World" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      <a data-url="http://example.com/2026/12/13/hello-world/" data-id="cuidOaOGTV31XXwjzHNpfacCA" data-title="Hello World" class="article-share-link"><span class="fa fa-share">Share</span></a>
       
       
       
@@ -448,7 +486,7 @@
   <div class="outer">
     <div id="footer-info" class="inner">
       
-      &copy; 2026 John Doe<br>
+      &copy; 2027 John Doe<br>
       Powered by <a href="https://hexo.io/" target="_blank">Hexo</a>
     </div>
   </div>
